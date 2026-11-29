@@ -10,7 +10,7 @@ import ReactFlow, {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import axios from 'axios';
-import { Braces } from 'lucide-react';
+import { Braces, Unlink, LayoutGrid, Crosshair } from 'lucide-react';
 
 import SensorNode from './nodes/SensorNode';
 import MathNode from './nodes/MathNode';
@@ -24,6 +24,8 @@ import {
   serializeAndValidateGraph,
   parseImportedGraph,
   compileRulePreview,
+  getGraphReadiness,
+  layoutNodesHorizontally,
 } from '../../utils/graphSerializer';
 import '../../styles/canvas.css';
 
@@ -130,6 +132,36 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
     setSelectedNodeId(null);
     setStatusMsg(`Removed ${nodeId}`);
+  };
+
+  const handleClearEdges = () => {
+    setEdges([]);
+    setAutoStream(false);
+    setStatusMsg('Cleared all wire connections');
+  };
+
+  const handleAutoLayout = () => {
+    if (nodes.length === 0) return;
+    const arranged = layoutNodesHorizontally(nodes, edges);
+    setNodes(arranged);
+    setStatusMsg('Aligned nodes left-to-right');
+    if (reactFlowInstance) {
+      setTimeout(() => reactFlowInstance.fitView({ padding: 0.25, duration: 300 }), 50);
+    }
+  };
+
+  const handleFocusNode = (nodeId) => {
+    if (!nodeId) return;
+    const target = nodes.find((n) => n.id === nodeId);
+    if (!target) return;
+    setSelectedNodeId(nodeId);
+    if (reactFlowInstance) {
+      reactFlowInstance.setCenter(
+        target.position.x + 100,
+        target.position.y + 50,
+        { zoom: 1.1, duration: 350 }
+      );
+    }
   };
 
   const handleLoadDemoPreset = () => {
@@ -271,7 +303,6 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     triggerPulseOnce();
   };
 
-  // Optional periodic pulse stream for live demos
   useEffect(() => {
     if (!autoStream || edges.length === 0) return;
     triggerPulseOnce();
@@ -283,6 +314,8 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     () => compileRulePreview(workflowName, nodes, edges),
     [workflowName, nodes, edges]
   );
+
+  const readiness = useMemo(() => getGraphReadiness(nodes, edges), [nodes, edges]);
 
   const renderedEdges = useMemo(() => {
     return edges.map((edge) => ({
@@ -318,13 +351,65 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
         <NodeSidebar onLoadDemoPreset={handleLoadDemoPreset} />
 
         <div className="flex-1 h-full relative" ref={reactFlowWrapper}>
-          <button
-            onClick={() => setShowPreviewDrawer((prev) => !prev)}
-            className="absolute bottom-4 left-16 z-10 flex items-center gap-1.5 bg-slate-900/95 hover:bg-slate-800 border border-slate-700 text-teal-300 text-xs font-medium px-3 py-1.5 rounded shadow"
-          >
-            <Braces size={14} />
-            {showPreviewDrawer ? 'Hide Rule JSON' : 'Inspect Rule JSON'}
-          </button>
+          <div className="absolute bottom-4 left-16 z-10 flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setShowPreviewDrawer((prev) => !prev)}
+              className="flex items-center gap-1.5 bg-slate-900/95 hover:bg-slate-800 border border-slate-700 text-teal-300 text-xs font-medium px-3 py-1.5 rounded shadow"
+            >
+              <Braces size={14} />
+              {showPreviewDrawer ? 'Hide Rule JSON' : 'Inspect Rule JSON'}
+            </button>
+
+            {nodes.length > 0 && (
+              <>
+                <button
+                  onClick={handleAutoLayout}
+                  className="flex items-center gap-1.5 bg-slate-900/95 hover:bg-slate-800 border border-slate-700 text-sky-300 text-xs font-medium px-3 py-1.5 rounded shadow"
+                >
+                  <LayoutGrid size={14} />
+                  Auto-Layout
+                </button>
+
+                <div className="flex items-center gap-1 bg-slate-900/95 border border-slate-700 rounded px-2 py-1 shadow">
+                  <Crosshair size={13} className="text-slate-400" />
+                  <select
+                    value={selectedNodeId || ''}
+                    onChange={(e) => handleFocusNode(e.target.value)}
+                    className="bg-transparent text-xs text-slate-200 focus:outline-none"
+                  >
+                    <option value="" className="bg-slate-900">Jump to node...</option>
+                    {nodes.map((n) => (
+                      <option key={n.id} value={n.id} className="bg-slate-900">
+                        {n.data?.sensorId || n.data?.operation || n.data?.actionType || n.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {edges.length > 0 && (
+              <button
+                onClick={handleClearEdges}
+                className="flex items-center gap-1.5 bg-slate-900/95 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium px-3 py-1.5 rounded shadow"
+              >
+                <Unlink size={14} />
+                Clear Wires ({edges.length})
+              </button>
+            )}
+
+            <span
+              className={`text-[11px] font-medium px-2.5 py-1.5 rounded border ${
+                readiness.isReadyToDeploy
+                  ? 'bg-emerald-950/90 border-emerald-700 text-emerald-300'
+                  : 'bg-slate-900/90 border-slate-700 text-slate-400'
+              }`}
+            >
+              {readiness.isReadyToDeploy
+                ? 'Pipeline Ready to Deploy'
+                : `Nodes: ${nodes.length} | Unconnected: ${readiness.orphanCount}`}
+            </span>
+          </div>
 
           <ReactFlowProvider>
             <ReactFlow
