@@ -400,3 +400,64 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     </div>
   );
 }
+
+export function layoutNodesHorizontally(nodes, edges) {
+  if (!nodes || nodes.length === 0) return [];
+
+  const inDegree = new Map();
+  const adjacency = new Map();
+
+  nodes.forEach((node) => {
+    inDegree.set(node.id, 0);
+    adjacency.set(node.id, []);
+  });
+
+  edges.forEach((edge) => {
+    if (adjacency.has(edge.source) && inDegree.has(edge.target)) {
+      adjacency.get(edge.source).push(edge.target);
+      inDegree.set(edge.target, inDegree.get(edge.target) + 1);
+    }
+  });
+
+  const depthMap = new Map();
+  const queue = [];
+
+  nodes.forEach((node) => {
+    if (inDegree.get(node.id) === 0) {
+      depthMap.set(node.id, 0);
+      queue.push(node.id);
+    }
+  });
+
+  while (queue.length > 0) {
+    const currentId = queue.shift();
+    const currentDepth = depthMap.get(currentId) ?? 0;
+
+    (adjacency.get(currentId) || []).forEach((nextId) => {
+      const nextDepth = Math.max(depthMap.get(nextId) ?? 0, currentDepth + 1);
+      depthMap.set(nextId, nextDepth);
+      inDegree.set(nextId, inDegree.get(nextId) - 1);
+      if (inDegree.get(nextId) === 0) {
+        queue.push(nextId);
+      }
+    });
+  }
+
+  const columnCounts = new Map();
+  const horizontalSpacing = 270;
+  const verticalSpacing = 140;
+
+  return nodes.map((node, index) => {
+    const col = depthMap.get(node.id) ?? index;
+    const rowIndex = columnCounts.get(col) ?? 0;
+    columnCounts.set(col, rowIndex + 1);
+
+    return {
+      ...node,
+      position: {
+        x: 60 + col * horizontalSpacing,
+        y: 120 + rowIndex * verticalSpacing,
+      },
+    };
+  });
+}
