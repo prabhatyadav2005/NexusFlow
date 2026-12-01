@@ -1,13 +1,22 @@
 import React from 'react';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Copy } from 'lucide-react';
 
-export default function PropertiesPanel({ selectedNode, updateNodeData, onDeleteNode }) {
+export default function PropertiesPanel({
+  selectedNode,
+  updateNodeData,
+  onDeleteNode,
+  onDuplicateNode,
+}) {
   if (!selectedNode) {
     return (
       <aside className="w-72 bg-slate-900 text-slate-400 p-4 border-l border-slate-800 text-sm space-y-2">
         <p>Click any node on the canvas to configure its parameters.</p>
         <p className="text-xs text-slate-500">
-          Tip: Select a node or wire and press <kbd className="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700">Backspace</kbd> to remove it.
+          Tip: Select a node or wire and press{' '}
+          <kbd className="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700">
+            Backspace
+          </kbd>{' '}
+          to remove it.
         </p>
       </aside>
     );
@@ -122,14 +131,24 @@ export default function PropertiesPanel({ selectedNode, updateNodeData, onDelete
         )}
       </div>
 
-      {/* Delete Node Button */}
-      <button
-        onClick={() => onDeleteNode(id)}
-        className="w-full flex items-center justify-center gap-2 bg-red-950 hover:bg-red-900 border border-red-800 text-red-200 text-xs font-semibold py-2 rounded transition"
-      >
-        <Trash2 size={14} />
-        Delete Node
-      </button>
+      {/* Duplicate & Delete Node Actions */}
+      <div className="space-y-2 pt-4">
+        <button
+          onClick={() => onDuplicateNode(id)}
+          className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-semibold py-2 rounded transition"
+        >
+          <Copy size={14} />
+          Duplicate Node
+        </button>
+
+        <button
+          onClick={() => onDeleteNode(id)}
+          className="w-full flex items-center justify-center gap-2 bg-red-950 hover:bg-red-900 border border-red-800 text-red-200 text-xs font-semibold py-2 rounded transition"
+        >
+          <Trash2 size={14} />
+          Delete Node
+        </button>
+      </div>
     </aside>
   );
 }
