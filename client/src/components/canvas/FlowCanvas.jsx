@@ -20,6 +20,7 @@ import NodeSidebar from './NodeSidebar';
 import PropertiesPanel from './PropertiesPanel';
 import WorkflowToolbar from './WorkflowToolbar';
 import RulePreviewDrawer from './RulePreviewDrawer';
+import CanvasActivityLog from './CanvasActivityLog';
 import {
   serializeAndValidateGraph,
   parseImportedGraph,
@@ -57,6 +58,19 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   const [simulatedEdgeIds, setSimulatedEdgeIds] = useState(new Set());
   const [showPreviewDrawer, setShowPreviewDrawer] = useState(false);
   const [autoStream, setAutoStream] = useState(false);
+  const [eventLogs, setEventLogs] = useState([]);
+
+  const recordEvent = useCallback((message) => {
+    const time = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    setEventLogs((prev) => [
+      { id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, message, time },
+      ...prev.slice(0, 29),
+    ]);
+  }, []);
 
   const fetchWorkflows = useCallback(async () => {
     try {
@@ -78,7 +92,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   }, []);
 
   const onConnect = useCallback(
-    (params) =>
+    (params) => {
       setEdges((eds) =>
         addEdge(
           {
@@ -88,8 +102,10 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
           },
           eds
         )
-      ),
-    [setEdges]
+      );
+      recordEvent(`Connected ${params.source} → ${params.target}`);
+    },
+    [setEdges, recordEvent]
   );
 
   const onDragOver = useCallback((event) => {
@@ -117,8 +133,9 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       };
 
       setNodes((nds) => nds.concat(newNode));
+      recordEvent(`Added ${template.label} (${newNode.id})`);
     },
-    [reactFlowInstance, setNodes]
+    [reactFlowInstance, setNodes, recordEvent]
   );
 
   const updateNodeData = (nodeId, newData) => {
@@ -127,17 +144,39 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     );
   };
 
+  const handleDuplicateNode = (nodeId) => {
+    const sourceNode = nodes.find((n) => n.id === nodeId);
+    if (!sourceNode) return;
+
+    const clonedNode = {
+      id: getNextId(),
+      type: sourceNode.type,
+      position: {
+        x: sourceNode.position.x + 45,
+        y: sourceNode.position.y + 55,
+      },
+      data: { ...sourceNode.data },
+    };
+
+    setNodes((nds) => nds.concat(clonedNode));
+    setSelectedNodeId(clonedNode.id);
+    setStatusMsg(`Duplicated ${nodeId} → ${clonedNode.id}`);
+    recordEvent(`Duplicated ${nodeId} as ${clonedNode.id}`);
+  };
+
   const handleDeleteNode = (nodeId) => {
     setNodes((nds) => nds.filter((n) => n.id !== nodeId));
     setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
     setSelectedNodeId(null);
     setStatusMsg(`Removed ${nodeId}`);
+    recordEvent(`Deleted node ${nodeId}`);
   };
 
   const handleClearEdges = () => {
     setEdges([]);
     setAutoStream(false);
     setStatusMsg('Cleared all wire connections');
+    recordEvent('Cleared all canvas wire connections');
   };
 
   const handleAutoLayout = () => {
@@ -145,6 +184,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     const arranged = layoutNodesHorizontally(nodes, edges);
     setNodes(arranged);
     setStatusMsg('Aligned nodes left-to-right');
+    recordEvent(`Auto-aligned ${nodes.length} nodes horizontally`);
     if (reactFlowInstance) {
       setTimeout(() => reactFlowInstance.fitView({ padding: 0.25, duration: 300 }), 50);
     }
@@ -183,6 +223,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     setEdges(demoEdges);
     setSelectedNodeId(null);
     setStatusMsg('Loaded Turbine Overheat demo pipeline');
+    recordEvent('Loaded Turbine Overheat demo pipeline (4 nodes, 3 edges)');
   };
 
   const handleExportJson = () => {
@@ -197,8 +238,10 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       link.click();
       URL.revokeObjectURL(url);
       setStatusMsg(`Exported ${slug}.json`);
+      recordEvent(`Exported workflow JSON (${slug}.json)`);
     } catch (err) {
       setStatusMsg(`Export failed: ${err.message}`);
+      recordEvent(`Export error: ${err.message}`);
     }
   };
 
@@ -212,8 +255,10 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       setEdges(restored.edges);
       setSelectedNodeId(null);
       setStatusMsg(`Imported "${restored.name}" (${restored.nodes.length} nodes)`);
+      recordEvent(`Imported workflow "${restored.name}"`);
     } catch (err) {
       setStatusMsg(`Import failed: ${err.message}`);
+      recordEvent(`Import error: ${err.message}`);
     }
   };
 
@@ -237,6 +282,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     );
     setSelectedNodeId(null);
     setStatusMsg(`Loaded "${found.name}"`);
+    recordEvent(`Loaded saved workflow "${found.name}"`);
   };
 
   const handleNewWorkflow = () => {
@@ -248,6 +294,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     setEdges([]);
     setSelectedNodeId(null);
     setStatusMsg('');
+    recordEvent('Started a fresh blank canvas');
   };
 
   const handleToggleActive = async () => {
@@ -257,6 +304,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       await axios.put(`/api/workflows/${activeWorkflowId}/toggle`, { isActive: nextState });
       setIsActive(nextState);
       setStatusMsg(nextState ? 'Rule Activated' : 'Rule Paused');
+      recordEvent(`${nextState ? 'Activated' : 'Paused'} rule "${workflowName}"`);
       fetchWorkflows();
     } catch (err) {
       setStatusMsg(`Toggle failed: ${err.message}`);
@@ -272,9 +320,11 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       const newId = res.data._id || res.data.workflowId;
       setActiveWorkflowId(newId);
       setStatusMsg(`Deployed! ID: ${newId}`);
+      recordEvent(`Deployed rule "${workflowName}" (${newId})`);
       fetchWorkflows();
     } catch (err) {
       setStatusMsg(`Error: ${err.response?.data?.message || err.message}`);
+      recordEvent(`Deploy failed: ${err.response?.data?.message || err.message}`);
     }
   };
 
@@ -300,6 +350,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       return;
     }
     setStatusMsg('Simulating live telemetry stream...');
+    recordEvent(`Triggered wire glow pulse across ${edges.length} edge(s)`);
     triggerPulseOnce();
   };
 
@@ -440,6 +491,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
           selectedNode={selectedNode}
           updateNodeData={updateNodeData}
           onDeleteNode={handleDeleteNode}
+          onDuplicateNode={handleDuplicateNode}
         />
       </div>
 
@@ -449,6 +501,11 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
         compiledPreview={compiledPreview}
         autoStream={autoStream}
         onToggleAutoStream={() => setAutoStream((prev) => !prev)}
+      />
+
+      <CanvasActivityLog
+        logs={eventLogs}
+        onClearLogs={() => setEventLogs([])}
       />
     </div>
   );
