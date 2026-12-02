@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GitFork, LineChart } from 'lucide-react';
 import FlowCanvas from './components/canvas/FlowCanvas';
+import TelemetryDashboard from './components/telemetry/TelemetryDashboard';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('builder');
@@ -32,7 +33,7 @@ export default function App() {
           }`}
         >
           <LineChart size={14} />
-          Live Telemetry & Alerts
+          Live Telemetry &amp; Alerts
         </button>
       </nav>
 
@@ -41,15 +42,7 @@ export default function App() {
         {activeTab === 'builder' ? (
           <FlowCanvas activeEdgeIds={activeEdgeIds} />
         ) : (
-          <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-2">
-            <LineChart size={36} className="text-teal-500" />
-            <h2 className="text-lg font-semibold text-slate-200">
-              Live Telemetry Dashboard
-            </h2>
-            <p className="text-sm">
-              Ready for Member 4&apos;s Recharts &amp; Socket.io telemetry stream integration.
-            </p>
-          </div>
+          <TelemetryDashboard />
         )}
       </main>
     </div>
