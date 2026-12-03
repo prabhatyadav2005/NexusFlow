@@ -49,6 +49,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [reactFlowInstance, setReactFlowInstance] = useState(null);
   const [selectedNodeId, setSelectedNodeId] = useState(null);
+  const [nodeFilter, setNodeFilter] = useState('');
 
   const [savedWorkflows, setSavedWorkflows] = useState([]);
   const [activeWorkflowId, setActiveWorkflowId] = useState('');
@@ -222,6 +223,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     setNodes(demoNodes);
     setEdges(demoEdges);
     setSelectedNodeId(null);
+    setNodeFilter('');
     setStatusMsg('Loaded Turbine Overheat demo pipeline');
     recordEvent('Loaded Turbine Overheat demo pipeline (4 nodes, 3 edges)');
   };
@@ -254,6 +256,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       setNodes(restored.nodes);
       setEdges(restored.edges);
       setSelectedNodeId(null);
+      setNodeFilter('');
       setStatusMsg(`Imported "${restored.name}" (${restored.nodes.length} nodes)`);
       recordEvent(`Imported workflow "${restored.name}"`);
     } catch (err) {
@@ -281,6 +284,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       }))
     );
     setSelectedNodeId(null);
+    setNodeFilter('');
     setStatusMsg(`Loaded "${found.name}"`);
     recordEvent(`Loaded saved workflow "${found.name}"`);
   };
@@ -293,6 +297,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     setNodes([]);
     setEdges([]);
     setSelectedNodeId(null);
+    setNodeFilter('');
     setStatusMsg('');
     recordEvent('Started a fresh blank canvas');
   };
@@ -368,6 +373,15 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
 
   const readiness = useMemo(() => getGraphReadiness(nodes, edges), [nodes, edges]);
 
+  const filteredJumpNodes = useMemo(() => {
+    const query = nodeFilter.trim().toLowerCase();
+    if (!query) return nodes;
+    return nodes.filter((n) => {
+      const label = `${n.id} ${n.type} ${n.data?.sensorId || ''} ${n.data?.operation || ''} ${n.data?.actionType || ''}`.toLowerCase();
+      return label.includes(query);
+    });
+  }, [nodes, nodeFilter]);
+
   const renderedEdges = useMemo(() => {
     return edges.map((edge) => ({
       ...edge,
@@ -421,15 +435,22 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
                   Auto-Layout
                 </button>
 
-                <div className="flex items-center gap-1 bg-slate-900/95 border border-slate-700 rounded px-2 py-1 shadow">
+                <div className="flex items-center gap-1.5 bg-slate-900/95 border border-slate-700 rounded px-2 py-1 shadow">
                   <Crosshair size={13} className="text-slate-400" />
+                  <input
+                    type="text"
+                    value={nodeFilter}
+                    onChange={(e) => setNodeFilter(e.target.value)}
+                    placeholder="Filter nodes..."
+                    className="bg-transparent text-xs text-slate-200 placeholder:text-slate-500 w-24 focus:outline-none"
+                  />
                   <select
                     value={selectedNodeId || ''}
                     onChange={(e) => handleFocusNode(e.target.value)}
                     className="bg-transparent text-xs text-slate-200 focus:outline-none"
                   >
                     <option value="" className="bg-slate-900">Jump to node...</option>
-                    {nodes.map((n) => (
+                    {filteredJumpNodes.map((n) => (
                       <option key={n.id} value={n.id} className="bg-slate-900">
                         {n.data?.sensorId || n.data?.operation || n.data?.actionType || n.id}
                       </option>

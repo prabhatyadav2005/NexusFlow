@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Activity, AlertTriangle, BellRing, Radio } from 'lucide-react';
+import { Activity, AlertTriangle, BellRing, Radio, Trash2 } from 'lucide-react';
 
 const INITIAL_READINGS = [
   { id: 'r-1', sensorId: 'turbine-01', metric: 'temperature', value: 74.2, unit: '°C', status: 'normal', time: 'Just now' },
@@ -58,6 +58,10 @@ export default function TelemetryDashboard() {
       `Threshold breached: temperature at ${spikedTemp}°C (> 80°C). Alert action dispatched.`,
       'critical'
     );
+  };
+
+  const handleClearAlerts = () => {
+    setAlerts([]);
   };
 
   useEffect(() => {
@@ -143,6 +147,16 @@ export default function TelemetryDashboard() {
             <BellRing size={14} />
             Simulate Overheat Alert
           </button>
+
+          {alerts.length > 0 && (
+            <button
+              onClick={handleClearAlerts}
+              className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold px-3 py-1.5 rounded transition"
+            >
+              <Trash2 size={14} />
+              Clear Alerts
+            </button>
+          )}
         </div>
       </div>
 
@@ -185,24 +199,28 @@ export default function TelemetryDashboard() {
             Triggered Alerts
           </h3>
           <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-            {alerts.map((alert) => (
-              <div
-                key={alert.id}
-                className={`rounded px-3 py-2 border text-xs flex items-start justify-between gap-3 ${
-                  alert.severity === 'critical'
-                    ? 'bg-red-950/50 border-red-800/70 text-red-200'
-                    : alert.severity === 'warning'
-                    ? 'bg-amber-950/40 border-amber-800/60 text-amber-200'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-300'
-                }`}
-              >
-                <div>
-                  <span className="font-semibold mr-1.5">[{alert.sensorId}]</span>
-                  <span>{alert.message}</span>
+            {alerts.length === 0 ? (
+              <p className="text-xs text-slate-500 italic">No active alerts in queue.</p>
+            ) : (
+              alerts.map((alert) => (
+                <div
+                  key={alert.id}
+                  className={`rounded px-3 py-2 border text-xs flex items-start justify-between gap-3 ${
+                    alert.severity === 'critical'
+                      ? 'bg-red-950/50 border-red-800/70 text-red-200'
+                      : alert.severity === 'warning'
+                      ? 'bg-amber-950/40 border-amber-800/60 text-amber-200'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-300'
+                  }`}
+                >
+                  <div>
+                    <span className="font-semibold mr-1.5">[{alert.sensorId}]</span>
+                    <span>{alert.message}</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400 shrink-0">{alert.time}</span>
                 </div>
-                <span className="text-[11px] text-slate-400 shrink-0">{alert.time}</span>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
