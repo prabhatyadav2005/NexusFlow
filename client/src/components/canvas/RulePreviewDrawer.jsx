@@ -1,5 +1,5 @@
-import React from 'react';
-import { Radio, Code2, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Radio, Code2, X, Copy, Check } from 'lucide-react';
 
 export default function RulePreviewDrawer({
   isOpen,
@@ -8,7 +8,19 @@ export default function RulePreviewDrawer({
   autoStream,
   onToggleAutoStream,
 }) {
+  const [copied, setCopied] = useState(false);
+
   if (!isOpen) return null;
+
+  const handleCopyJson = async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(compiledPreview, null, 2));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Fallback ignored in restricted clipboard environments
+    }
+  };
 
   return (
     <div className="h-56 bg-slate-900 border-t border-slate-800 px-4 py-3 text-white flex flex-col">
@@ -18,7 +30,16 @@ export default function RulePreviewDrawer({
           <span>Compiled Rule &amp; Stream Inspector</span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={handleCopyJson}
+            className="flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded border bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700 transition"
+            title="Copy compiled JSON to clipboard"
+          >
+            {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+            {copied ? 'Copied!' : 'Copy JSON'}
+          </button>
+
           <button
             onClick={onToggleAutoStream}
             className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded border transition ${
