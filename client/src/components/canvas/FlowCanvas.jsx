@@ -10,7 +10,7 @@ import ReactFlow, {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import axios from 'axios';
-import { Braces, Unlink, LayoutGrid, Crosshair } from 'lucide-react';
+import { Braces, Unlink, LayoutGrid, Crosshair, Undo2, Redo2 } from 'lucide-react';
 
 import SensorNode from './nodes/SensorNode';
 import MathNode from './nodes/MathNode';
@@ -27,6 +27,7 @@ import {
   compileRulePreview,
   getGraphReadiness,
   layoutNodesHorizontally,
+  getGraphStats,
 } from '../../utils/graphSerializer';
 import '../../styles/canvas.css';
 
@@ -61,6 +62,9 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   const [autoStream, setAutoStream] = useState(false);
   const [eventLogs, setEventLogs] = useState([]);
 
+  const [pastSnapshots, setPastSnapshots] = useState([]);
+  const [futureSnapshots, setFutureSnapshots] = useState([]);
+
   const recordEvent = useCallback((message) => {
     const time = new Date().toLocaleTimeString([], {
       hour: '2-digit',
@@ -72,6 +76,56 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       ...prev.slice(0, 29),
     ]);
   }, []);
+
+  const pushHistorySnapshot = useCallback(
+    (currentNodes = nodes, currentEdges = edges) => {
+      setPastSnapshots((prev) => [
+        ...prev.slice(-19),
+        {
+          nodes: currentNodes.map((n) => ({ ...n, position: { ...n.position }, data: { ...n.data } })),
+          edges: currentEdges.map((e) => ({ ...e })),
+        },
+      ]);
+      setFutureSnapshots([]);
+    },
+    [nodes, edges]
+  );
+
+  const handleUndo = () => {
+    if (pastSnapshots.length === 0) return;
+    const previous = pastSnapshots[pastSnapshots.length - 1];
+    setFutureSnapshots((prev) => [
+      ...prev,
+      {
+        nodes: nodes.map((n) => ({ ...n, position: { ...n.position }, data: { ...n.data } })),
+        edges: edges.map((e) => ({ ...e })),
+      },
+    ]);
+    setPastSnapshots((prev) => prev.slice(0, -1));
+    setNodes(previous.nodes);
+    setEdges(previous.edges);
+    setSelectedNodeId(null);
+    setStatusMsg('Undid last canvas change');
+    recordEvent('Undid last canvas graph change');
+  };
+
+  const handleRedo = () => {
+    if (futureSnapshots.length === 0) return;
+    const next = futureSnapshots[futureSnapshots.length - 1];
+    setPastSnapshots((prev) => [
+      ...prev,
+      {
+        nodes: nodes.map((n) => ({ ...n, position: { ...n.position }, data: { ...n.data } })),
+        edges: edges.map((e) => ({ ...e })),
+      },
+    ]);
+    setFutureSnapshots((prev) => prev.slice(0, -1));
+    setNodes(next.nodes);
+    setEdges(next.edges);
+    setSelectedNodeId(null);
+    setStatusMsg('Redid canvas change');
+    recordEvent('Redid canvas graph change');
+  };
 
   const fetchWorkflows = useCallback(async () => {
     try {
@@ -94,6 +148,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
 
   const onConnect = useCallback(
     (params) => {
+      pushHistorySnapshot();
       setEdges((eds) =>
         addEdge(
           {
@@ -106,7 +161,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       );
       recordEvent(`Connected ${params.source} → ${params.target}`);
     },
-    [setEdges, recordEvent]
+    [setEdges, pushHistorySnapshot, recordEvent]
   );
 
   const onDragOver = useCallback((event) => {
@@ -133,10 +188,11 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
         data: { ...template.defaultData },
       };
 
+      pushHistorySnapshot();
       setNodes((nds) => nds.concat(newNode));
       recordEvent(`Added ${template.label} (${newNode.id})`);
     },
-    [reactFlowInstance, setNodes, recordEvent]
+    [reactFlowInstance, setNodes, pushHistorySnapshot, recordEvent]
   );
 
   const updateNodeData = (nodeId, newData) => {
@@ -159,6 +215,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       data: { ...sourceNode.data },
     };
 
+    pushHistorySnapshot();
     setNodes((nds) => nds.concat(clonedNode));
     setSelectedNodeId(clonedNode.id);
     setStatusMsg(`Duplicated ${nodeId} → ${clonedNode.id}`);
@@ -166,6 +223,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   };
 
   const handleDeleteNode = (nodeId) => {
+    pushHistorySnapshot();
     setNodes((nds) => nds.filter((n) => n.id !== nodeId));
     setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
     setSelectedNodeId(null);
@@ -174,6 +232,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   };
 
   const handleClearEdges = () => {
+    pushHistorySnapshot();
     setEdges([]);
     setAutoStream(false);
     setStatusMsg('Cleared all wire connections');
@@ -182,6 +241,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
 
   const handleAutoLayout = () => {
     if (nodes.length === 0) return;
+    pushHistorySnapshot();
     const arranged = layoutNodesHorizontally(nodes, edges);
     setNodes(arranged);
     setStatusMsg('Aligned nodes left-to-right');
@@ -218,6 +278,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       { id: 'edge_node_3_to_node_4', source: 'node_3', target: 'node_4', type: 'glowEdge' },
     ];
 
+    pushHistorySnapshot();
     setActiveWorkflowId('');
     setWorkflowName('Turbine Overheat Protection');
     setNodes(demoNodes);
@@ -250,6 +311,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   const handleImportJson = (rawText) => {
     try {
       const restored = parseImportedGraph(rawText);
+      pushHistorySnapshot();
       setActiveWorkflowId('');
       setWorkflowName(restored.name);
       setIsActive(restored.isActive);
@@ -273,6 +335,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     const found = savedWorkflows.find((w) => (w._id || w.workflowId) === wfId);
     if (!found) return;
 
+    pushHistorySnapshot();
     setActiveWorkflowId(wfId);
     setWorkflowName(found.name);
     setIsActive(found.isActive ?? true);
@@ -290,6 +353,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   };
 
   const handleNewWorkflow = () => {
+    pushHistorySnapshot();
     setActiveWorkflowId('');
     setWorkflowName('New IoT Rule');
     setIsActive(true);
@@ -372,6 +436,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   );
 
   const readiness = useMemo(() => getGraphReadiness(nodes, edges), [nodes, edges]);
+  const graphStats = useMemo(() => getGraphStats(nodes, edges), [nodes, edges]);
 
   const filteredJumpNodes = useMemo(() => {
     const query = nodeFilter.trim().toLowerCase();
@@ -417,6 +482,26 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
 
         <div className="flex-1 h-full relative" ref={reactFlowWrapper}>
           <div className="absolute bottom-4 left-16 z-10 flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleUndo}
+              disabled={pastSnapshots.length === 0}
+              className="flex items-center gap-1 bg-slate-900/95 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-slate-200 text-xs font-medium px-2.5 py-1.5 rounded shadow"
+              title="Undo last graph change"
+            >
+              <Undo2 size={14} />
+              Undo
+            </button>
+
+            <button
+              onClick={handleRedo}
+              disabled={futureSnapshots.length === 0}
+              className="flex items-center gap-1 bg-slate-900/95 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-slate-200 text-xs font-medium px-2.5 py-1.5 rounded shadow"
+              title="Redo graph change"
+            >
+              <Redo2 size={14} />
+              Redo
+            </button>
+
             <button
               onClick={() => setShowPreviewDrawer((prev) => !prev)}
               className="flex items-center gap-1.5 bg-slate-900/95 hover:bg-slate-800 border border-slate-700 text-teal-300 text-xs font-medium px-3 py-1.5 rounded shadow"
@@ -469,6 +554,10 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
                 Clear Wires ({edges.length})
               </button>
             )}
+
+            <span className="text-[11px] font-medium px-2.5 py-1.5 rounded border bg-slate-900/90 border-slate-700 text-slate-300">
+              S:{graphStats.sensorCount} M:{graphStats.mathCount} A:{graphStats.actionCount} | Wires:{graphStats.totalEdges}
+            </span>
 
             <span
               className={`text-[11px] font-medium px-2.5 py-1.5 rounded border ${
