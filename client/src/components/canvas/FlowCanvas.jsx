@@ -10,7 +10,7 @@ import ReactFlow, {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import axios from 'axios';
-import { Braces, Unlink, LayoutGrid, Crosshair, Undo2, Redo2 } from 'lucide-react';
+import { Braces, Unlink, LayoutGrid, Crosshair, Undo2, Redo2, Wifi, WifiOff } from 'lucide-react';
 
 import SensorNode from './nodes/SensorNode';
 import MathNode from './nodes/MathNode';
@@ -50,6 +50,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [reactFlowInstance, setReactFlowInstance] = useState(null);
   const [selectedNodeId, setSelectedNodeId] = useState(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState(null);
   const [nodeFilter, setNodeFilter] = useState('');
 
   const [savedWorkflows, setSavedWorkflows] = useState([]);
@@ -57,6 +58,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   const [workflowName, setWorkflowName] = useState('Turbine Overheat Rule');
   const [isActive, setIsActive] = useState(true);
   const [statusMsg, setStatusMsg] = useState('');
+  const [backendOnline, setBackendOnline] = useState(false);
   const [simulatedEdgeIds, setSimulatedEdgeIds] = useState(new Set());
   const [showPreviewDrawer, setShowPreviewDrawer] = useState(false);
   const [autoStream, setAutoStream] = useState(false);
@@ -105,6 +107,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     setNodes(previous.nodes);
     setEdges(previous.edges);
     setSelectedNodeId(null);
+    setSelectedEdgeId(null);
     setStatusMsg('Undid last canvas change');
     recordEvent('Undid last canvas graph change');
   };
@@ -123,6 +126,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     setNodes(next.nodes);
     setEdges(next.edges);
     setSelectedNodeId(null);
+    setSelectedEdgeId(null);
     setStatusMsg('Redid canvas change');
     recordEvent('Redid canvas graph change');
   };
@@ -130,11 +134,12 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   const fetchWorkflows = useCallback(async () => {
     try {
       const res = await axios.get('/api/workflows');
+      setBackendOnline(true);
       if (Array.isArray(res.data)) {
         setSavedWorkflows(res.data);
       }
     } catch {
-      // Standalone frontend dev fallback
+      setBackendOnline(false);
     }
   }, []);
 
@@ -218,6 +223,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     pushHistorySnapshot();
     setNodes((nds) => nds.concat(clonedNode));
     setSelectedNodeId(clonedNode.id);
+    setSelectedEdgeId(null);
     setStatusMsg(`Duplicated ${nodeId} → ${clonedNode.id}`);
     recordEvent(`Duplicated ${nodeId} as ${clonedNode.id}`);
   };
@@ -231,9 +237,19 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     recordEvent(`Deleted node ${nodeId}`);
   };
 
+  const handleDeleteSelectedEdge = () => {
+    if (!selectedEdgeId) return;
+    pushHistorySnapshot();
+    setEdges((eds) => eds.filter((e) => e.id !== selectedEdgeId));
+    recordEvent(`Disconnected wire ${selectedEdgeId}`);
+    setStatusMsg(`Disconnected ${selectedEdgeId}`);
+    setSelectedEdgeId(null);
+  };
+
   const handleClearEdges = () => {
     pushHistorySnapshot();
     setEdges([]);
+    setSelectedEdgeId(null);
     setAutoStream(false);
     setStatusMsg('Cleared all wire connections');
     recordEvent('Cleared all canvas wire connections');
@@ -256,6 +272,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     const target = nodes.find((n) => n.id === nodeId);
     if (!target) return;
     setSelectedNodeId(nodeId);
+    setSelectedEdgeId(null);
     if (reactFlowInstance) {
       reactFlowInstance.setCenter(
         target.position.x + 100,
@@ -284,6 +301,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     setNodes(demoNodes);
     setEdges(demoEdges);
     setSelectedNodeId(null);
+    setSelectedEdgeId(null);
     setNodeFilter('');
     setStatusMsg('Loaded Turbine Overheat demo pipeline');
     recordEvent('Loaded Turbine Overheat demo pipeline (4 nodes, 3 edges)');
@@ -318,6 +336,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       setNodes(restored.nodes);
       setEdges(restored.edges);
       setSelectedNodeId(null);
+      setSelectedEdgeId(null);
       setNodeFilter('');
       setStatusMsg(`Imported "${restored.name}" (${restored.nodes.length} nodes)`);
       recordEvent(`Imported workflow "${restored.name}"`);
@@ -347,6 +366,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       }))
     );
     setSelectedNodeId(null);
+    setSelectedEdgeId(null);
     setNodeFilter('');
     setStatusMsg(`Loaded "${found.name}"`);
     recordEvent(`Loaded saved workflow "${found.name}"`);
@@ -361,6 +381,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
     setNodes([]);
     setEdges([]);
     setSelectedNodeId(null);
+    setSelectedEdgeId(null);
     setNodeFilter('');
     setStatusMsg('');
     recordEvent('Started a fresh blank canvas');
@@ -388,6 +409,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
       const res = await axios.post('/api/workflows', payload);
       const newId = res.data._id || res.data.workflowId;
       setActiveWorkflowId(newId);
+      setBackendOnline(true);
       setStatusMsg(`Deployed! ID: ${newId}`);
       recordEvent(`Deployed rule "${workflowName}" (${newId})`);
       fetchWorkflows();
@@ -458,6 +480,7 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
   }, [edges, activeEdgeIds, simulatedEdgeIds]);
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) || null;
+  const selectedEdge = edges.find((e) => e.id === selectedEdgeId) || null;
 
   return (
     <div className="flex flex-col h-full bg-slate-950">
@@ -482,6 +505,18 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
 
         <div className="flex-1 h-full relative" ref={reactFlowWrapper}>
           <div className="absolute bottom-4 left-16 z-10 flex flex-wrap items-center gap-2">
+            <span
+              className={`flex items-center gap-1 text-[11px] font-medium px-2.5 py-1.5 rounded border ${
+                backendOnline
+                  ? 'bg-emerald-950/90 border-emerald-700 text-emerald-300'
+                  : 'bg-slate-900/90 border-slate-700 text-slate-400'
+              }`}
+              title="Checks /api/workflows backend availability"
+            >
+              {backendOnline ? <Wifi size={12} /> : <WifiOff size={12} />}
+              {backendOnline ? 'API Online' : 'Frontend Mode'}
+            </span>
+
             <button
               onClick={handleUndo}
               disabled={pastSnapshots.length === 0}
@@ -545,6 +580,16 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
               </>
             )}
 
+            {selectedEdge && (
+              <button
+                onClick={handleDeleteSelectedEdge}
+                className="flex items-center gap-1.5 bg-rose-950/95 hover:bg-rose-900 border border-rose-700 text-rose-200 text-xs font-medium px-3 py-1.5 rounded shadow"
+              >
+                <Unlink size={14} />
+                Cut Wire ({selectedEdge.source} → {selectedEdge.target})
+              </button>
+            )}
+
             {edges.length > 0 && (
               <button
                 onClick={handleClearEdges}
@@ -583,8 +628,18 @@ export default function FlowCanvas({ activeEdgeIds = new Set() }) {
               onInit={setReactFlowInstance}
               onDrop={onDrop}
               onDragOver={onDragOver}
-              onNodeClick={(_, node) => setSelectedNodeId(node.id)}
-              onPaneClick={() => setSelectedNodeId(null)}
+              onNodeClick={(_, node) => {
+                setSelectedNodeId(node.id);
+                setSelectedEdgeId(null);
+              }}
+              onEdgeClick={(_, edge) => {
+                setSelectedEdgeId(edge.id);
+                setSelectedNodeId(null);
+              }}
+              onPaneClick={() => {
+                setSelectedNodeId(null);
+                setSelectedEdgeId(null);
+              }}
               deleteKeyCode={['Backspace', 'Delete']}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
